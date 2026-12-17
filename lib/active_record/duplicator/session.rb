@@ -224,12 +224,17 @@ module ActiveRecord
         @user_handlers[klass] || @handlers[klass]
       end
 
+      # A Relation is read with find_in_batches, which loads each batch in a
+      # single keyset-paginated SELECT. in_batches is avoided because, without
+      # a block that consumes the yielded Relation lazily, it plucks the cursor
+      # values first and then reloads every batch with an IN / OR condition
+      # over those values, issuing two queries per batch.
       #: (untyped, batch_size: Integer, cursor: untyped) -> untyped
       def enumerate_batches(records, batch_size:, cursor:)
-        if records.respond_to?(:in_batches) && cursor
-          records.in_batches(of: batch_size, cursor:)
-        elsif records.respond_to?(:find_in_batches)
-          records.find_in_batches(batch_size:)
+        if records.respond_to?(:find_in_batches)
+          options = { batch_size: }
+          options[:cursor] = cursor if cursor
+          records.find_in_batches(**options)
         else
           records.each_slice(batch_size)
         end
