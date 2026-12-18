@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-18
+
 ### Changed
 
 - `Session#bulk_insert` with `cursor:` now reads a Relation through
