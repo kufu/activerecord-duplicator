@@ -680,7 +680,7 @@ RSpec.describe ActiveRecord::Duplicator do
       expect(limited).to be >= 2
     end
 
-    it "lets a handler take the cursor-based in_batches path via HandlerApi#bulk_insert" do
+    it "lets a handler take the cursor-based path via HandlerApi#bulk_insert" do
       stub_const("Owner", Class.new(ActiveRecord::Base) do
         self.table_name = "duplicator_spec_owners"
         has_many :items, class_name: "Item"
@@ -697,7 +697,7 @@ RSpec.describe ActiveRecord::Duplicator do
       duplicator.on(Item) do |api, klass, records|
         # With the old STI dispatch, `records` was always an Array and this
         # would silently fall back to each_slice; now it is a Relation, so
-        # in_batches(cursor:) drives keyset pagination.
+        # find_in_batches(cursor:) drives keyset pagination.
         api.bulk_insert(klass, records, batch_size: 2, cursor: [:id])
       end
 
@@ -705,6 +705,42 @@ RSpec.describe ActiveRecord::Duplicator do
 
       expect(new_owner.items.count).to eq(3)
       expect(new_owner.items.map(&:label)).to match_array(%w[i0 i1 i2])
+    end
+
+    it "loads each cursor-based batch with a single SELECT" do
+      stub_const("Owner", Class.new(ActiveRecord::Base) do
+        self.table_name = "duplicator_spec_owners"
+        has_many :items, class_name: "Item"
+      end)
+      stub_const("Item", Class.new(ActiveRecord::Base) do
+        self.table_name = "duplicator_spec_items"
+        belongs_to :owner, class_name: "Owner"
+      end)
+
+      original = Owner.create!(name: "o")
+      3.times { |i| original.items.create!(label: "i#{i}") }
+
+      duplicator = described_class.new
+      duplicator.on(Item) do |api, klass, records|
+        api.bulk_insert(klass, records, batch_size: 2, cursor: [:id])
+      end
+
+      select_sqls = []
+      subscription = ActiveSupport::Notifications.subscribe("sql.active_record") do |*, payload|
+        sql = payload[:sql]
+        select_sqls << sql if sql.start_with?("SELECT") && sql.include?("duplicator_spec_items")
+      end
+
+      begin
+        duplicator.duplicate(original, associations: [:items])
+      ensure
+        ActiveSupport::Notifications.unsubscribe(subscription)
+      end
+
+      # 3 rows with batch_size 2: one SELECT per batch, each selecting full
+      # rows. No separate pluck of the cursor values and no reload by them.
+      expect(select_sqls.size).to eq(2)
+      expect(select_sqls).to all(match(/SELECT "duplicator_spec_items"\.\*/))
     end
 
     it "hands an Array to the handler when the input to duplication is an Array" do
@@ -857,7 +893,7 @@ RSpec.describe ActiveRecord::Duplicator do
 
       duplicator = described_class.new
       duplicator.on(Item) do |api, klass, records|
-        # batch_size + cursor exercises the in_batches(cursor:) path, which is
+        # batch_size + cursor exercises the find_in_batches(cursor:) path, which is
         # required for composite pk tables that lack a single monotonic column.
         api.bulk_insert(klass, records, batch_size: 2, cursor: %i[tenant_id id])
       end
