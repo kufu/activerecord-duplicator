@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-18
+
 ### Changed
 
 - Pin GitHub Actions dependencies with an Actions lockfile and verify it in CI.
