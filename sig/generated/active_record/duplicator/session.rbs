@@ -139,6 +139,11 @@ module ActiveRecord
       # : (Class) -> Proc?
       def resolve_handler: (Class) -> Proc?
 
+      # A Relation is read with find_in_batches, which loads each batch in a
+      # single keyset-paginated SELECT. in_batches is avoided because, without
+      # a block that consumes the yielded Relation lazily, it plucks the cursor
+      # values first and then reloads every batch with an IN / OR condition
+      # over those values, issuing two queries per batch.
       # : (untyped, batch_size: Integer, cursor: untyped) -> untyped
       def enumerate_batches: (untyped, batch_size: Integer, cursor: untyped) -> untyped
 
