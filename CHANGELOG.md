@@ -2,6 +2,7 @@
 
 ### Changed
 
+- Pin GitHub Actions dependencies with an Actions lockfile and verify it in CI.
 - `Session#bulk_insert` with `cursor:` now reads a Relation through
   `find_in_batches(cursor:)` instead of `in_batches(cursor:)`. Each batch is
   loaded with a single SELECT; previously the cursor values were plucked first
